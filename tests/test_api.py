@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
 from unittest.mock import patch
@@ -99,6 +100,27 @@ def test_api_post_secret_too_long(app, post_payload):
     assert data["response"]["status"] == Status.ERROR
     assert data["response"]["details"] == ("The secret should not exceed "
                                            "20 characters.")
+
+
+def test_api_post_body_too_large(app, post_payload):
+    post_payload["secret"] = "x" * app.config["MAX_CONTENT_LENGTH"]
+    with app.test_request_context(), app.test_client() as test_client:
+        response = test_client.post(url_for("api.secret"), json=post_payload)
+    assert response.status_code == HTTPStatus.REQUEST_ENTITY_TOO_LARGE
+
+
+def test_api_post_longest_secret_fits_body_limit(app,
+                                                 monkeypatch,
+                                                 post_payload):
+    # the body size limit derives from the default secret max length
+    monkeypatch.setitem(app.config, "SHHH_SECRET_MAX_LENGTH", 250)
+    post_payload["secret"] = "\U0001F600" * 250  # escaped as 12 bytes each
+    body = json.dumps(post_payload, ensure_ascii=True)
+    with app.test_request_context(), app.test_client() as test_client:
+        response = test_client.post(url_for("api.secret"),
+                                    data=body,
+                                    content_type="application/json")
+    assert response.status_code == HTTPStatus.CREATED
 
 
 @pytest.fixture(params=("POST", "GET"))

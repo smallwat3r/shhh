@@ -74,6 +74,11 @@ class DefaultConfig:
             "valid, using default value of %s",
             SHHH_SECRET_MAX_LENGTH)
 
+    # Maximum size of a request body, in bytes. Leaves room for a secret of
+    # the maximum length, JSON escaped at its worst (12 bytes per character),
+    # and for the other fields.
+    MAX_CONTENT_LENGTH = SHHH_SECRET_MAX_LENGTH * 12 + 16 * 1024
+
     # Number of tries to reach the database before performing a read or write
     # operation. It could happens that the database is not reachable or is
     # asleep (for instance this happens often on Heroku free plans). The
