@@ -5,7 +5,7 @@ services:
     env_file:
       - ./environments/dev-docker-mysql.env
     ports:
-      - 3306:3306
+      - "127.0.0.1:3306:3306"
   app:
     build:
       context: .
@@ -16,12 +16,12 @@ services:
     env_file:
       - ./environments/dev-docker-mysql.env
     ports:
-      - 8081:8081
+      - "127.0.0.1:8081:8081"
   adminer:
     image: adminer
     depends_on:
       - db
     ports:
-      - 8082:8080
+      - "127.0.0.1:8082:8080"
 volumes:
   mysql:
