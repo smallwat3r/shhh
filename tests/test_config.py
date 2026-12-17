@@ -50,3 +50,14 @@ def test_shhh_trusted_hosts_unset():
         from shhh import config
         importlib.reload(config)
         assert config.DefaultConfig.TRUSTED_HOSTS is None
+
+
+def test_debug_only_enabled_in_development():
+    from shhh import config
+    from shhh.constants import EnvConfig
+    from shhh.entrypoint import _get_config
+
+    importlib.reload(config)
+    for env in EnvConfig:
+        debug = env in (EnvConfig.DEV_LOCAL, EnvConfig.DEV_DOCKER)
+        assert _get_config(env).DEBUG is debug

@@ -65,6 +65,7 @@ def _get_config(env: EnvConfig) -> type[config.DefaultConfig]:
 
     configurations = {
         EnvConfig.TESTING: config.TestConfig,
+        EnvConfig.DEV_LOCAL: config.DevelopmentConfig,
         EnvConfig.DEV_DOCKER: config.DevelopmentConfig,
         EnvConfig.HEROKU: config.HerokuConfig,
         EnvConfig.PRODUCTION: config.ProductionConfig,
