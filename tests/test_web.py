@@ -70,3 +70,22 @@ def test_hsts_header_on_secure_request(app):
     assert response.status_code == HTTPStatus.OK
     assert response.headers.get("Strict-Transport-Security") == \
         "max-age=63072000; includeSubDomains"
+
+
+def test_responses_are_not_cached(app):
+    with app.test_request_context(), app.test_client() as test_client:
+        for url in (url_for("web.create"),
+                    url_for("web.read", external_id="fK6YTEVO2bvOln7pHOFi"),
+                    url_for("api.secret",
+                            external_id="fK6YTEVO2bvOln7pHOFi",
+                            passphrase="Hello123")):
+            response = test_client.get(url)
+            assert response.headers.get("Cache-Control") == "no-store"
+
+
+def test_static_files_can_be_cached(app):
+    with app.test_request_context(), app.test_client() as test_client:
+        response = test_client.get(url_for("static", filename="robots.txt"))
+        response.close()  # avoid unclosed file warning
+    assert response.status_code == HTTPStatus.OK
+    assert response.headers.get("Cache-Control") != "no-store"
