@@ -2,6 +2,8 @@ import importlib
 import os
 from unittest.mock import patch
 
+import pytest
+
 
 def test_shhh_secret_max_length_invalid_value():
     with patch.dict(os.environ, {"SHHH_SECRET_MAX_LENGTH": "invalid"}):
@@ -23,3 +25,28 @@ def test_shhh_db_liveness_sleep_interval_invalid_value():
         from shhh import config
         importlib.reload(config)
         assert config.DefaultConfig.SHHH_DB_LIVENESS_SLEEP_INTERVAL == 1
+
+
+@pytest.mark.parametrize("value", ("invalid", "-1"))
+def test_shhh_trusted_proxies_invalid_value(value):
+    with patch.dict(os.environ, {"SHHH_TRUSTED_PROXIES": value}):
+        from shhh import config
+        importlib.reload(config)
+        assert config.DefaultConfig.SHHH_TRUSTED_PROXIES == 0
+
+
+def test_shhh_trusted_hosts():
+    with patch.dict(os.environ,
+                    {"SHHH_TRUSTED_HOSTS": "shhh.example.com, .example.org,"}):
+        from shhh import config
+        importlib.reload(config)
+        assert config.DefaultConfig.TRUSTED_HOSTS == [
+            "shhh.example.com", ".example.org"
+        ]
+
+
+def test_shhh_trusted_hosts_unset():
+    with patch.dict(os.environ, {"SHHH_TRUSTED_HOSTS": ""}):
+        from shhh import config
+        importlib.reload(config)
+        assert config.DefaultConfig.TRUSTED_HOSTS is None

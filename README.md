@@ -189,7 +189,15 @@ or
 #### Optional
 * `SHHH_HOST`: This variable can be used to specify a custom hostname to use as the
 domain URL when Shhh creates a secret (ex: `https://<domain-name.com>`). If not set, the hostname 
-defaults to request.url_root, which should be fine in most cases.
+defaults to request.url_root. It should be set in production, so links do not depend on the
+`Host` header of each request.
+* `SHHH_TRUSTED_PROXIES`: The number of reverse proxies in front of Shhh. When set, Shhh trusts the
+`X-Forwarded-For` and `X-Forwarded-Proto` headers they add, which it needs to detect HTTPS when a
+proxy terminates TLS (and so to send HSTS headers and generate `https://` links). Leave it unset
+when clients reach Shhh directly, as they could then forge these headers.
+* `SHHH_TRUSTED_HOSTS`: Comma separated hostnames Shhh can be reached at (ex: `shhh.example.com`),
+requests for any other host are rejected. If not set, all hosts are accepted. With the Docker
+image, include `localhost` for its health check.
 * `SHHH_SECRET_MAX_LENGTH`: This variable manages how long the secrets your share with Shhh can 
 be. It defaults to 250 characters.
 * `SHHH_DB_LIVENESS_RETRY_COUNT`: This variable manages the number of tries to reach the database 

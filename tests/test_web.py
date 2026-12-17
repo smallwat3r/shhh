@@ -1,7 +1,11 @@
 from http import HTTPStatus
 from unittest.mock import PropertyMock, patch
 
+import pytest
 from flask import Flask, url_for
+
+from shhh.constants import EnvConfig
+from shhh.entrypoint import _apply_proxy_fix, _check_host_config
 
 
 def test_create_route(app):
@@ -89,3 +93,62 @@ def test_static_files_can_be_cached(app):
         response.close()  # avoid unclosed file warning
     assert response.status_code == HTTPStatus.OK
     assert response.headers.get("Cache-Control") != "no-store"
+
+
+@pytest.fixture
+def behind_proxy(app, monkeypatch):
+    """Serve the app behind one trusted proxy, without SHHH_HOST."""
+    monkeypatch.setitem(app.config, "SHHH_TRUSTED_PROXIES", 1)
+    monkeypatch.setitem(app.config, "SHHH_HOST", None)
+    monkeypatch.setattr(app, "wsgi_app", app.wsgi_app)
+    _apply_proxy_fix(app)
+
+
+def _create_secret(app, headers):
+    with app.test_request_context(), app.test_client() as test_client:
+        return test_client.post(url_for("api.secret"),
+                                json={
+                                    "secret": "message",
+                                    "passphrase": "Hello123"
+                                },
+                                headers=headers)
+
+
+def test_https_detected_behind_trusted_proxy(app, behind_proxy):
+    response = _create_secret(app, {"X-Forwarded-Proto": "https"})
+    assert response.status_code == HTTPStatus.CREATED
+    assert response.get_json()["response"]["link"].startswith("https://")
+    assert "Strict-Transport-Security" in response.headers
+
+
+def test_forwarded_headers_ignored_by_default(app, monkeypatch):
+    monkeypatch.setitem(app.config, "SHHH_HOST", None)
+    response = _create_secret(app, {"X-Forwarded-Proto": "https"})
+    assert response.status_code == HTTPStatus.CREATED
+    assert response.get_json()["response"]["link"].startswith("http://")
+    assert "Strict-Transport-Security" not in response.headers
+
+
+def test_untrusted_host_rejected(app, monkeypatch):
+    monkeypatch.setitem(app.config, "TRUSTED_HOSTS", ["shhh.example.com"])
+    with app.test_client() as test_client:
+        trusted = test_client.get("/", base_url="https://shhh.example.com")
+        untrusted = test_client.get("/", base_url="https://evil.example")
+    assert trusted.status_code == HTTPStatus.OK
+    assert untrusted.status_code == HTTPStatus.BAD_REQUEST
+
+
+@pytest.mark.parametrize("env, host, warned",
+                         ((EnvConfig.PRODUCTION, None, True),
+                          (EnvConfig.HEROKU, None, True),
+                          (EnvConfig.PRODUCTION, "https://shhh.test", False),
+                          (EnvConfig.DEV_DOCKER, None, False)))
+def test_warn_when_shhh_host_unset_in_production(app,
+                                                 monkeypatch,
+                                                 caplog,
+                                                 env,
+                                                 host,
+                                                 warned):
+    monkeypatch.setitem(app.config, "SHHH_HOST", host)
+    _check_host_config(app, env)
+    assert ("SHHH_HOST is not set" in caplog.text) is warned

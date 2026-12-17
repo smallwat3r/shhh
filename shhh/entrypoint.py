@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from flask import Flask, Response, render_template as rt, g, request
 from flask_alembic import Alembic
 from flask_assets import Bundle
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from shhh import __version__, config
 from shhh.adapters import orm
@@ -36,6 +37,8 @@ def create_app(env: EnvConfig) -> Flask:
     app = Flask(__name__)
     config_obj = _get_config(env)
     app.config.from_object(config_obj)
+    _apply_proxy_fix(app)
+    _check_host_config(app, env)
     _register_extensions(app)
 
     with app.app_context():
@@ -67,6 +70,22 @@ def _get_config(env: EnvConfig) -> type[config.DefaultConfig]:
         EnvConfig.PRODUCTION: config.ProductionConfig,
     }
     return configurations[env]
+
+
+def _apply_proxy_fix(app: Flask) -> None:
+    if trusted_proxies := app.config["SHHH_TRUSTED_PROXIES"]:
+        app.wsgi_app = ProxyFix(  # type: ignore[method-assign]
+            app.wsgi_app,
+            x_for=trusted_proxies,
+            x_proto=trusted_proxies)
+
+
+def _check_host_config(app: Flask, env: EnvConfig) -> None:
+    production = env in (EnvConfig.PRODUCTION, EnvConfig.HEROKU)
+    if production and not app.config["SHHH_HOST"]:
+        app.logger.warning(
+            "SHHH_HOST is not set, secret links will use the host and "
+            "scheme of each request")
 
 
 def _register_before_request_handlers(app: Flask) -> None:
