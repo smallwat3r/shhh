@@ -1,3 +1,4 @@
+import gzip
 from http import HTTPStatus
 from unittest.mock import PropertyMock, patch
 
@@ -38,26 +39,29 @@ def test_read_route(app):
     assert response.status_code == HTTPStatus.OK
 
 
+def _text(response):
+    data = response.get_data()
+    if response.headers.get("Content-Encoding") == "gzip":
+        data = gzip.decompress(data)
+    return data.decode()
+
+
 def test_created_route(app):
     with app.test_request_context(), app.test_client() as test_client:
-        response = test_client.get(
-            url_for("web.created",
-                    link="https://test.test/r/z6HNg2dCcvvaOXli1z3x",
-                    expires_on="2020-05-01%20at%2022:28%20UTC"))
+        response = test_client.get(url_for("web.created"))
     assert response.status_code == HTTPStatus.OK
 
 
-def test_created_route_redirect(app):
+def test_created_route_ignores_query_string(app):
+    # the page must not display a link or date given in its URL
     with app.test_request_context(), app.test_client() as test_client:
         response = test_client.get(
             url_for("web.created",
-                    link="https://test.test/r/z6HNg2dCcvvaOXli1z3x"))
-    assert response.status_code == HTTPStatus.FOUND
-
-    with app.test_request_context(), app.test_client() as test_client:
-        response = test_client.get(
-            url_for("web.created", expires_on="2020-05-01%20at%2022:28%20UTC"))
-    assert response.status_code == HTTPStatus.FOUND
+                    link="https://evil.example/secret/z6HNg2dCcvvaOXli1z3x",
+                    expires_on="forged date"))
+    assert response.status_code == HTTPStatus.OK
+    assert "evil.example" not in _text(response)
+    assert "forged date" not in _text(response)
 
 
 def test_route_not_found(app):

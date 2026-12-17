@@ -45,12 +45,13 @@ createSecretForm.addEventListener("submit", (e) => {
 });
 
 function successResponseHandler(data) {
-  let params = new URLSearchParams();
-  params.set("link", data.response.link);
-  params.set("expires_on", data.response.expires_on);
-
-  const redirect = createSecretForm.getAttribute("data-redirect");
-  window.location.href = `${redirect}?${params.toString()}`;
+  // Hand the link over in session storage, not in the URL, so it stays out
+  // of logs and the page can't be made to show a forged link.
+  sessionStorage.setItem("createdSecret", JSON.stringify({
+    link: data.response.link,
+    expiresOn: data.response.expires_on,
+  }));
+  window.location.href = createSecretForm.getAttribute("data-redirect");
 }
 
 function errorResponseHandler(data) {
