@@ -93,9 +93,13 @@ class ReadHandler(Handler):
     def _use_attempt(self) -> bool:
         statement = update(model.Secret).where(
             model.Secret.has_external_id(self.external_id),
-            model.Secret.has_tries_left())
+            ~model.Secret.has_expired(),
+            model.Secret.has_tries_left()).values(
+                tries=model.Secret.tries_after_attempt())
+        # The secret is loaded again after this, so skip evaluating the
+        # criteria against the objects already in the session.
         return self._execute(
-            statement.values(tries=model.Secret.tries_after_attempt())) > 0
+            statement.execution_options(synchronize_session=False)) > 0
 
     def _delete(self) -> bool:
         statement = delete(model.Secret).where(
