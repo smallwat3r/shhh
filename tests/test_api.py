@@ -78,6 +78,16 @@ def test_api_post_missing_required_field(app, post_payload, field):
     assert data["response"]["details"] == "Missing data for required field."
 
 
+@pytest.mark.parametrize("payload", ([], ["secret"], "secret", 1, None))
+def test_api_post_payload_not_an_object(app, payload):
+    with app.test_request_context(), app.test_client() as test_client:
+        response = test_client.post(url_for("api.secret"),
+                                    data=json.dumps(payload),
+                                    content_type="application/json")
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert response.get_json()["response"]["status"] == Status.ERROR
+
+
 @pytest.mark.parametrize("passphrase",
                          ("hello", "Hello", "Helloooo", "h3lloooo"))
 def test_api_post_weak_passphrase(app, post_payload, passphrase):
