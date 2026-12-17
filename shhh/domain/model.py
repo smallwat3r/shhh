@@ -16,6 +16,10 @@ from shhh.constants import DEFAULT_READ_TRIES_VALUE
 if TYPE_CHECKING:
     from typing import Self
 
+# PBKDF2-HMAC-SHA256 iterations, as recommended by OWASP. Each secret stores
+# the count it was encrypted with, so changing it keeps older secrets readable.
+KDF_ITERATIONS = 600_000
+
 
 class Secret:
     """Domain model for secrets."""
@@ -61,7 +65,7 @@ class Secret:
                 passphrase: str,
                 expire_code: str,
                 tries: int = DEFAULT_READ_TRIES_VALUE,
-                iterations: int = 100_000) -> Self:
+                iterations: int = KDF_ITERATIONS) -> Self:
         salt = secrets.token_bytes(16)
         key = cls._derive_key(passphrase, salt, iterations)
         encrypted_text = urlsafe_b64encode(
