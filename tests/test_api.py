@@ -10,6 +10,7 @@ from flask import url_for
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
+from shhh.api.handlers import ReadHandler
 from shhh.constants import Message, Status
 from shhh.domain import model
 from shhh.extensions import db
@@ -246,19 +247,21 @@ def test_api_read_invalid_external_id(read, external_id):
     assert data["response"]["details"] == "Invalid secret id."
 
 
-def _run_during_decrypt(app, monkeypatch, *calls):
-    """Run calls while a request is checking its passphrase, each with its
-    own database session, as concurrent requests would."""
-    decrypt, pending = model.Secret.decrypt, list(calls)
+def _run_after(app, monkeypatch, owner, name, *calls):
+    """Run calls right after owner.name returns or raises, each with its own
+    database session, as concurrent requests would."""
+    method, pending = getattr(owner, name), list(calls)
 
-    def interleaved_decrypt(secret, passphrase):
-        while pending:
-            call = pending.pop(0)
-            with app.app_context():
-                call()
-        return decrypt(secret, passphrase)
+    def interleaved(*args, **kwargs):
+        try:
+            return method(*args, **kwargs)
+        finally:
+            while pending:
+                call = pending.pop(0)
+                with app.app_context():
+                    call()
 
-    monkeypatch.setattr(model.Secret, "decrypt", interleaved_decrypt)
+    monkeypatch.setattr(owner, name, interleaved)
 
 
 def test_api_concurrent_wrong_passphrases_use_all_tries(
@@ -270,7 +273,7 @@ def test_api_concurrent_wrong_passphrases_use_all_tries(
     def guess():
         read(external_id, "Wrong123")
 
-    _run_during_decrypt(app, monkeypatch, guess, guess)
+    _run_after(app, monkeypatch, model.Secret, "decrypt", guess, guess)
     guess()
 
     # three attempts were made, the secret should have been deleted
@@ -289,11 +292,31 @@ def test_api_concurrent_reads_reveal_secret_once(app,
     def read_secret():
         responses.append(read(external_id, passphrase))
 
-    _run_during_decrypt(app, monkeypatch, read_secret)
+    _run_after(app, monkeypatch, model.Secret, "decrypt", read_secret)
     read_secret()
 
     assert sorted(r.status_code
                   for r in responses) == [HTTPStatus.OK, HTTPStatus.NOT_FOUND]
+
+
+def test_api_read_secret_deleted_after_attempt_used(app,
+                                                    read,
+                                                    secret,
+                                                    post_payload,
+                                                    monkeypatch):
+    external_id, passphrase = secret.external_id, post_payload["passphrase"]
+    responses = []
+
+    def read_secret():
+        responses.append(read(external_id, passphrase))
+
+    # another request reads the secret between this one using its attempt
+    # and loading the secret
+    _run_after(app, monkeypatch, ReadHandler, "_use_attempt", read_secret)
+    read_secret()
+
+    assert [r.status_code
+            for r in responses] == [HTTPStatus.OK, HTTPStatus.NOT_FOUND]
 
 
 def test_api_read_expired_secret(read, secret, post_payload):
