@@ -6,9 +6,9 @@ logger = logging.getLogger(__name__)
 
 
 class DefaultConfig:
-    """Default config values (dev-local)."""
+    """Default config values, shared by all environments."""
 
-    DEBUG = True
+    DEBUG = False
 
     DB_HOST = os.environ.get("DB_HOST", "localhost")
     DB_USER = os.environ.get("DB_USER")
@@ -126,8 +126,9 @@ class TestConfig(DefaultConfig):
 
 
 class DevelopmentConfig(DefaultConfig):
-    """Docker development configuration (dev-docker)."""
+    """Development configuration (dev-local, dev-docker)."""
 
+    DEBUG = True
     SQLALCHEMY_ECHO = False
 
 
