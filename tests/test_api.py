@@ -1,4 +1,5 @@
 import json
+from base64 import urlsafe_b64decode
 from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
 from unittest.mock import patch
@@ -305,3 +306,20 @@ def test_secret_encrypt_invalid_expire_code():
         model.Secret.encrypt(message="test",
                              passphrase="Hello123",
                              expire_code="1x")
+
+
+def test_secret_encrypt_uses_kdf_iterations():
+    secret = model.Secret.encrypt(message="test",
+                                  passphrase="Hello123",
+                                  expire_code="1d")
+    iterations = urlsafe_b64decode(secret.encrypted_text)[16:20]
+    assert int.from_bytes(iterations, "big") == model.KDF_ITERATIONS
+
+
+def test_secret_decrypt_with_previous_iterations():
+    # secrets created before the iterations were raised must stay readable
+    secret = model.Secret.encrypt(message="test",
+                                  passphrase="Hello123",
+                                  expire_code="1d",
+                                  iterations=100_000)
+    assert secret.decrypt("Hello123") == "test"
