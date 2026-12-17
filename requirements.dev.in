@@ -1,0 +1,9 @@
+-c requirements.txt
+
+bandit
+yapf
+mypy
+ruff
+pytest
+pytest-cov
+pip-tools
