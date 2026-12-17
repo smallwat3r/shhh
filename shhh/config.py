@@ -39,6 +39,30 @@ class DefaultConfig:
     # fine in most cases.
     SHHH_HOST = os.environ.get("SHHH_HOST")
 
+    # Number of reverse proxies in front of Shhh. When set, Shhh trusts the
+    # X-Forwarded-For and X-Forwarded-Proto headers they add, which it needs
+    # to detect HTTPS when a proxy terminates TLS. Leave it unset when clients
+    # reach Shhh directly, as they could then forge these headers.
+    try:
+        SHHH_TRUSTED_PROXIES = int(os.environ.get("SHHH_TRUSTED_PROXIES") or 0)
+        if SHHH_TRUSTED_PROXIES < 0:
+            raise ValueError("SHHH_TRUSTED_PROXIES can't be negative")
+    except (ValueError, TypeError):
+        SHHH_TRUSTED_PROXIES = 0
+        logger.warning(
+            "Provided value for SHHH_TRUSTED_PROXIES is not "
+            "valid, using default value of %s",
+            SHHH_TRUSTED_PROXIES)
+
+    # Comma separated hostnames Shhh can be reached at (ex: shhh.example.com),
+    # requests for any other host are rejected. If not set, all hosts are
+    # accepted.
+    TRUSTED_HOSTS = [
+        host.strip()
+        for host in os.environ.get("SHHH_TRUSTED_HOSTS", "").split(",")
+        if host.strip()
+    ] or None
+
     # Default max secret length
     try:
         SHHH_SECRET_MAX_LENGTH = int(
@@ -87,6 +111,8 @@ class TestConfig(DefaultConfig):
     SQLALCHEMY_DATABASE_URI = "sqlite://"  # in memory
 
     SHHH_HOST = "http://test.test"
+    SHHH_TRUSTED_PROXIES = 0
+    TRUSTED_HOSTS = None
     SHHH_SECRET_MAX_LENGTH = 20
     SHHH_DB_LIVENESS_RETRY_COUNT = 1
     SHHH_DB_LIVENESS_SLEEP_INTERVAL = 0.1
