@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import secrets
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from datetime import datetime, timedelta, timezone
@@ -37,7 +38,13 @@ class Secret:
         self.tries = tries
 
     def __repr__(self) -> str:
-        return f"<Secret {self.external_id} (expires: {self.date_expires})>"
+        return f"<Secret {self.fingerprint} (expires: {self.date_expires})>"
+
+    @property
+    def fingerprint(self) -> str:
+        """Short hash of the external id, to tell secrets apart in logs
+        without revealing their id."""
+        return hashlib.sha256(self.external_id.encode()).hexdigest()[:12]
 
     @staticmethod
     def _derive_key(passphrase: str, salt: bytes, iterations: int) -> bytes:
