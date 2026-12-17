@@ -2,7 +2,7 @@
 # development server. It is intended for development use only,
 # not for production.
 
-FROM python:3.12-alpine3.21
+FROM python:3.12-alpine3.21@sha256:d4f9227f21409479c7fe92288f2e40b1a56ae591c8ad3b5446dfeaef90f67857
 
 RUN apk add --no-cache \
       gcc g++ musl-dev libffi-dev openssl-dev postgresql-dev \
