@@ -3,8 +3,8 @@
 {% block container %}
   <form
     id="readSecretForm"
-    action="{{ url_for('api.secret') }}"
-    method="GET"
+    action="{{ url_for('api.read') }}"
+    method="POST"
     autocomplete="off"
   >
     <fieldset id="readSecretFs">

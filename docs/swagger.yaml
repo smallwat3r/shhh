@@ -11,9 +11,12 @@ externalDocs:
 paths:
   /api/secret:
     get:
-      summary: Read a secret
-      description: Decrypt a secret using a passphrase
-      operationId: readSecret
+      summary: Read a secret (deprecated)
+      description: >-
+        Decrypt a secret using a passphrase. Deprecated, as the passphrase ends
+        up in URLs and logs, use POST /api/secret/read instead.
+      operationId: readSecretDeprecated
+      deprecated: true
       produces:
         - application/json
       parameters:
@@ -55,8 +58,46 @@ paths:
           description: Created
         422:
           description: There is an error in the request parameters
+  /api/secret/read:
+    post:
+      summary: Read a secret
+      description: Decrypt a secret using a passphrase
+      operationId: readSecret
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: body
+          name: payload
+          description: Secret Id and passphrase
+          schema:
+            $ref: "#/definitions/readSecret"
+      responses:
+        200:
+          description: OK
+        401:
+          description: The passphrase is not valid
+        404:
+          description: No secret found
+        422:
+          description: There is an error in the request parameters
 
 definitions:
+  readSecret:
+    type: object
+    required:
+      - external_id
+      - passphrase
+    properties:
+      external_id:
+        type: string
+        description: The secret Id
+        example: "fK6YTEVO2bvOln7pHOFi"
+      passphrase:
+        type: string
+        description: The passphrase to decrypt the secret
+        example: "HuDgde723g8f"
   createSecret:
     type: object
     required:
