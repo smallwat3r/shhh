@@ -72,9 +72,8 @@ def test_route_not_found(app):
 
 def test_hsts_header_on_secure_request(app):
     with app.test_request_context(), app.test_client() as test_client:
-        with patch("shhh.entrypoint.request") as mock_request:
-            mock_request.is_secure = True
-            response = test_client.get(url_for("web.create"))
+        response = test_client.get(url_for("web.create"),
+                                   base_url="https://localhost")
     assert response.status_code == HTTPStatus.OK
     assert response.headers.get("Strict-Transport-Security") == \
         "max-age=63072000; includeSubDomains"
@@ -175,3 +174,31 @@ def test_security_headers(app):
                       "frame-ancestors 'none'",
                       "base-uri 'self'"):
         assert directive in csp
+
+
+def test_gzip_only_when_accepted(app):
+    with app.test_request_context(), app.test_client() as test_client:
+        plain = test_client.get(url_for("web.create"))
+        gzipped = test_client.get(url_for("web.create"),
+                                  headers={"Accept-Encoding": "gzip"})
+        refused = test_client.get(url_for("web.create"),
+                                  headers={"Accept-Encoding": "gzip;q=0"})
+    assert "Content-Encoding" not in plain.headers
+    assert "Content-Encoding" not in refused.headers
+    assert gzipped.headers["Content-Encoding"] == "gzip"
+    assert gzip.decompress(gzipped.get_data()).startswith(b"<!DOCTYPE html>")
+    for response in (plain, gzipped, refused):
+        assert "Accept-Encoding" in response.vary
+
+
+def test_gzip_skips_partial_content(app):
+    with app.test_request_context(), app.test_client() as test_client:
+        response = test_client.get(url_for("static",
+                                           filename="src/js/read.js"),
+                                   headers={
+                                       "Accept-Encoding": "gzip",
+                                       "Range": "bytes=0-999"
+                                   })
+        response.close()  # avoid unclosed file warning
+    assert response.status_code == HTTPStatus.PARTIAL_CONTENT
+    assert "Content-Encoding" not in response.headers
