@@ -211,6 +211,11 @@ asleep (for instance this happens often on Heroku free plans). The default retry
 * `SHHH_DB_LIVENESS_SLEEP_INTERVAL`: This variable manages the interval in seconds between the database
 liveness retries. The default value is 1 second.
 
+## Security
+
+Thanks to [Ugur Celik (ucsurf)](https://uc.surf) for reporting that parallel requests could
+exceed the passphrase attempts limit, fixed in 3.3.0.
+
 ## License
 
 See [LICENSE](https://github.com/smallwat3r/shhh/blob/master/LICENSE) file.
