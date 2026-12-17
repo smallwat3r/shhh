@@ -7,6 +7,8 @@ from urllib.parse import urlparse
 
 import pytest
 from flask import url_for
+from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from shhh.constants import Message, Status
 from shhh.domain import model
@@ -333,3 +335,19 @@ def test_secret_decrypt_with_previous_iterations():
                                   expire_code="1d",
                                   iterations=100_000)
     assert secret.decrypt("Hello123") == "test"
+
+
+def test_secret_repr_hides_external_id():
+    secret = model.Secret.encrypt(message="test",
+                                  passphrase="Hello123",
+                                  expire_code="1d",
+                                  iterations=1)
+    assert secret.external_id not in repr(secret)
+    assert secret.fingerprint in repr(secret)
+
+
+def test_database_errors_hide_parameters():
+    with pytest.raises(OperationalError) as exc_info:
+        db.session.execute(text("SELECT * FROM missing WHERE x = :value"),
+                           {"value": "s3cr3t"})
+    assert "s3cr3t" not in str(exc_info.value)

@@ -20,6 +20,8 @@ class DefaultConfig:
     # SqlAlchemy
     SQLALCHEMY_ECHO = False
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    # keep query parameters out of database errors, and so out of the logs
+    SQLALCHEMY_ENGINE_OPTIONS = {"hide_parameters": True}
 
     # Alembic
     ALEMBIC = {"path_separator": "os"}
