@@ -1,7 +1,7 @@
 # Dockerfile using Gunicorn, multi-stage build, and non-root user
 
 # Stage 1: Builder
-FROM python:3.12-alpine3.21@sha256:d4f9227f21409479c7fe92288f2e40b1a56ae591c8ad3b5446dfeaef90f67857 AS builder
+FROM python:3.14-alpine3.21@sha256:fd8407cacb1028c803566276ae25eb7c2a00fbaa210a0a5670994f6866e29278 AS builder
 
 RUN apk add --no-cache \
       gcc g++ musl-dev libffi-dev openssl-dev postgresql-dev \
@@ -21,7 +21,7 @@ RUN mkdir -p /opt/shhh/shhh/static/vendor \
       --modules-folder=/opt/shhh/shhh/static/vendor
 
 # Stage 2: Runtime
-FROM python:3.12-alpine3.21@sha256:d4f9227f21409479c7fe92288f2e40b1a56ae591c8ad3b5446dfeaef90f67857
+FROM python:3.14-alpine3.21@sha256:fd8407cacb1028c803566276ae25eb7c2a00fbaa210a0a5670994f6866e29278
 
 RUN apk add --no-cache libpq
 
