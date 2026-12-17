@@ -155,10 +155,17 @@ def _make_csp_nonce() -> None:
 
 
 def _optimize_response(response: Response) -> Response:
-    """Use gzip compression on responses."""
-    # do not gzip below 500 bytes or on JSON content
-    if (response.content_length < 500
-            or response.mimetype == "application/json"):
+    """Use gzip compression on responses, for clients accepting it."""
+    # do not gzip below 500 bytes, on JSON content, or on partial, empty or
+    # already encoded responses
+    if (response.status_code != HTTPStatus.OK
+            or response.content_length is None or response.content_length < 500
+            or response.mimetype == "application/json"
+            or "Content-Encoding" in response.headers):
+        return response
+
+    response.vary.add("Accept-Encoding")
+    if not request.accept_encodings.quality("gzip"):
         return response
 
     response.direct_passthrough = False
