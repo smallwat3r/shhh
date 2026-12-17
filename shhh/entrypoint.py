@@ -94,7 +94,7 @@ def _register_before_request_handlers(app: Flask) -> None:
 
 def _register_after_request_handlers(app: Flask) -> None:
     app.after_request(_optimize_response)
-    app.after_request(_add_csp)
+    app.after_request(_add_security_headers)
     app.after_request(_disable_caching)
 
 
@@ -180,14 +180,16 @@ def _disable_caching(response: Response) -> Response:
     return response
 
 
-def _add_csp(response: Response) -> Response:
+def _add_security_headers(response: Response) -> Response:
     nonce = g.get("csp_nonce", "")
-    response.headers.set("X-Frame-Options", "SAMEORIGIN")
+    response.headers.set("X-Frame-Options", "DENY")
     response.headers.set("X-Content-Type-Options", "nosniff")
     if request.is_secure:
         response.headers.set("Strict-Transport-Security",
                              "max-age=63072000; includeSubDomains")
-    response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin")
+    # the read page URL holds the secret id, never send it to other sites
+    response.headers.set("Referrer-Policy", "no-referrer")
+    response.headers.set("Cross-Origin-Opener-Policy", "same-origin")
     response.headers.set(
         "Permissions-Policy",
         "accelerometer=(), camera=(), geolocation=(), gyroscope=(), "
@@ -199,9 +201,10 @@ def _add_csp(response: Response) -> Response:
         "object-src 'none'; "
         f"script-src 'self' 'nonce-{nonce}'; "
         f"script-src-elem 'self' 'nonce-{nonce}'; "
-        f"style-src 'self' 'nonce-{nonce}';"
+        f"style-src 'self' 'nonce-{nonce}'; "
         f"style-src-elem 'self' 'nonce-{nonce}'; "
-        "connect-src 'self';"
-        "frame-ancestors 'self'; "
-        "base-uri 'self'; ")
+        "connect-src 'self'; "
+        "form-action 'self'; "
+        "frame-ancestors 'none'; "
+        "base-uri 'self'")
     return response

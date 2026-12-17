@@ -156,3 +156,22 @@ def test_warn_when_shhh_host_unset_in_production(app,
     monkeypatch.setitem(app.config, "SHHH_HOST", host)
     _check_host_config(app, env)
     assert ("SHHH_HOST is not set" in caplog.text) is warned
+
+
+def test_security_headers(app):
+    with app.test_request_context(), app.test_client() as test_client:
+        response = test_client.get(url_for("web.create"))
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["Referrer-Policy"] == "no-referrer"
+    assert response.headers["Cross-Origin-Opener-Policy"] == "same-origin"
+    csp = [
+        directive.strip()
+        for directive in response.headers["Content-Security-Policy"].split(";")
+    ]
+    for directive in ("default-src 'self'",
+                      "object-src 'none'",
+                      "form-action 'self'",
+                      "frame-ancestors 'none'",
+                      "base-uri 'self'"):
+        assert directive in csp
