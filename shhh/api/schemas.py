@@ -21,7 +21,10 @@ if TYPE_CHECKING:
 
 class ReadRequest(Schema):
     """Schema for inbound read requests."""
-    external_id = fields.Str(required=True)
+    external_id = fields.Str(required=True,
+                             validate=validate.Regexp(
+                                 r"^[A-Za-z0-9_-]{1,20}\Z",
+                                 error="Invalid secret id."))
     passphrase = fields.Str(required=True)
 
 

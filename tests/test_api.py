@@ -236,6 +236,16 @@ def test_api_read_ignores_form_data(app, secret, post_payload):
     assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
 
 
+@pytest.mark.parametrize("external_id",
+                         ("", "a" * 21, "abc$", "abc\n", "../secret"))
+def test_api_read_invalid_external_id(read, external_id):
+    response = read(external_id, "Hello123")
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    data = response.get_json()
+    assert data["response"]["status"] == Status.ERROR
+    assert data["response"]["details"] == "Invalid secret id."
+
+
 def _run_during_decrypt(app, monkeypatch, *calls):
     """Run calls while a request is checking its passphrase, each with its
     own database session, as concurrent requests would."""
