@@ -38,7 +38,11 @@ COPY --from=builder /opt/shhh/shhh/static/vendor /opt/shhh/shhh/static/vendor
 COPY wsgi.py .
 COPY shhh ./shhh
 
-RUN chown -R "$USER:$GROUP" /opt/shhh /opt/venv
+# The code and dependencies stay owned by root, so the app user can't modify
+# them. It can only write the static bundles Flask-Assets builds on startup,
+# and the bytecode is compiled ahead as it can't write it either.
+RUN python -m compileall -q /opt/shhh \
+ && chown -R "$USER:$GROUP" /opt/shhh/shhh/static/dist
 
 USER $USER
 ENV PATH="/opt/venv/bin:${PATH}"
