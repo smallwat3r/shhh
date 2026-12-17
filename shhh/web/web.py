@@ -1,8 +1,7 @@
 from flask import Blueprint
 from flask import current_app as app
-from flask import redirect
 from flask import render_template as rt
-from flask import request, send_from_directory, url_for
+from flask import send_from_directory
 from werkzeug import Response
 
 from shhh.constants import (DEFAULT_EXPIRATION_TIME_VALUE,
@@ -24,11 +23,8 @@ def create() -> str:
 
 
 @web.get("/secret")
-def created() -> str | Response:
-    link, expires_on = request.args.get("link"), request.args.get("expires_on")
-    if not link or not expires_on:
-        return redirect(url_for("web.create"))
-    return rt("created.html", link=link, expires_on=expires_on)
+def created() -> str:
+    return rt("created.html")
 
 
 @web.get("/secret/<external_id>")
