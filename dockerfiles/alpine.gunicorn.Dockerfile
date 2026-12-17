@@ -50,6 +50,6 @@ ENV PATH="/opt/venv/bin:${PATH}"
 EXPOSE 8081
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-  CMD wget --quiet --tries=1 --spider http://localhost:8081/ || exit 1
+  CMD wget --quiet --tries=1 --spider http://127.0.0.1:8081/ || exit 1
 
 CMD ["gunicorn", "-b", ":8081", "-w", "3", "wsgi:app", "--preload"]
