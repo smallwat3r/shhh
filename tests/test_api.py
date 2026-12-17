@@ -170,6 +170,63 @@ def test_api_read_secret(app, secret, post_payload):
     assert secret is None
 
 
+def _read(app, external_id, passphrase):
+    with app.test_request_context(), app.test_client() as test_client:
+        return test_client.get(
+            url_for("api.secret",
+                    external_id=external_id,
+                    passphrase=passphrase))
+
+
+def _run_during_decrypt(app, monkeypatch, *calls):
+    """Run calls while a request is checking its passphrase, each with its
+    own database session, as concurrent requests would."""
+    decrypt, pending = model.Secret.decrypt, list(calls)
+
+    def interleaved_decrypt(secret, passphrase):
+        while pending:
+            call = pending.pop(0)
+            with app.app_context():
+                call()
+        return decrypt(secret, passphrase)
+
+    monkeypatch.setattr(model.Secret, "decrypt", interleaved_decrypt)
+
+
+def test_api_concurrent_wrong_passphrases_use_all_tries(
+        app, secret, monkeypatch):
+    secret.tries = 3
+    db.session.commit()
+    external_id = secret.external_id
+
+    def guess():
+        _read(app, external_id, "Wrong123")
+
+    _run_during_decrypt(app, monkeypatch, guess, guess)
+    _read(app, external_id, "Wrong123")
+
+    # three attempts were made, the secret should have been deleted
+    assert db.session.query(model.Secret).filter(
+        model.Secret.has_external_id(external_id)).one_or_none() is None
+
+
+def test_api_concurrent_reads_reveal_secret_once(app,
+                                                 secret,
+                                                 post_payload,
+                                                 monkeypatch):
+    external_id, passphrase = secret.external_id, post_payload["passphrase"]
+    responses = []
+
+    def read():
+        responses.append(_read(app, external_id, passphrase))
+
+    _run_during_decrypt(app, monkeypatch, read)
+    read()
+
+    assert sorted(r.status_code
+                  for r in responses) == [HTTPStatus.OK, HTTPStatus.NOT_FOUND]
+
+
 def test_api_post_database_error_triggers_rollback(app, post_payload):
     with app.test_request_context(), app.test_client() as test_client:
         side_effect = Exception("DB error")

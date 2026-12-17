@@ -100,3 +100,11 @@ class Secret:
     @hybrid_method
     def has_external_id(self, external_id: str) -> bool:
         return self.external_id == external_id
+
+    @hybrid_method
+    def has_tries_left(self) -> bool:
+        return self.tries > 0
+
+    @hybrid_method
+    def tries_after_attempt(self) -> int:
+        return self.tries - 1
