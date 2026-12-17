@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
 from unittest.mock import patch
 from urllib.parse import urlparse
@@ -225,6 +225,18 @@ def test_api_concurrent_reads_reveal_secret_once(app,
 
     assert sorted(r.status_code
                   for r in responses) == [HTTPStatus.OK, HTTPStatus.NOT_FOUND]
+
+
+def test_api_read_expired_secret(app, secret, post_payload):
+    # the secret expired, but the scheduler has not deleted it yet
+    secret.date_expires = datetime.now(timezone.utc) - timedelta(minutes=1)
+    db.session.commit()
+
+    response = _read(app, secret.external_id, post_payload["passphrase"])
+    assert response.status_code == HTTPStatus.NOT_FOUND
+    data = response.get_json()
+    assert data["response"]["status"] == Status.EXPIRED
+    assert data["response"]["msg"] == Message.NOT_FOUND
 
 
 def test_api_post_database_error_triggers_rollback(app, post_payload):
