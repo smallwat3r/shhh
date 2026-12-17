@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 from cryptography.fernet import InvalidToken
 from flask import current_app as app, make_response
-from sqlalchemy.orm.exc import NoResultFound
+from sqlalchemy import delete, update
 
 from shhh.api.schemas import ErrorResponse, ReadResponse, WriteResponse
 from shhh.constants import ClientType, Message, Status
@@ -17,6 +17,8 @@ from shhh.liveness import db_liveness_ping
 if TYPE_CHECKING:
     from flask import Response
     from marshmallow import ValidationError
+    from sqlalchemy import Executable
+    from sqlalchemy.engine import CursorResult
 
     from shhh.api.schemas import CallableResponse
 
@@ -40,41 +42,65 @@ class ReadHandler(Handler):
 
     @db_liveness_ping(ClientType.WEB)
     def handle(self) -> tuple[ReadResponse, HTTPStatus]:
-        try:
-            secret = db.session.query(model.Secret).filter(
-                model.Secret.has_external_id(self.external_id)).one()
-        except NoResultFound:
-            return (ReadResponse(Status.EXPIRED, Message.NOT_FOUND),
-                    HTTPStatus.NOT_FOUND)
+        # The attempt is used up before the passphrase is checked, in one
+        # atomic statement, so concurrent requests can't share an attempt.
+        if not self._use_attempt():
+            return self._not_found()
+
+        secret = db.session.query(model.Secret).filter(
+            model.Secret.has_external_id(self.external_id)).one_or_none()
+        if secret is None:
+            return self._not_found()
+        secret_repr, remaining = str(secret), secret.tries
 
         try:
             message = secret.decrypt(self.passphrase)
         except InvalidToken:
-            remaining = secret.tries - 1
-            if remaining == 0:
-                # number of tries exceeded, delete secret
-                app.logger.info("%s tries to open secret exceeded",
-                                str(secret))
-                db.session.delete(secret)
-                db.session.commit()
-                return (ReadResponse(Status.INVALID, Message.EXCEEDED),
+            if remaining > 0:
+                app.logger.info(
+                    "%s wrong passphrase used. Number of tries remaining: %s",
+                    secret_repr,
+                    remaining)
+                return (ReadResponse(
+                    Status.INVALID,
+                    Message.INVALID.value.format(remaining=remaining)),
                         HTTPStatus.UNAUTHORIZED)
 
-            secret.tries = remaining
-            db.session.commit()
-            app.logger.info(
-                "%s wrong passphrase used. Number of tries remaining: %s",
-                str(secret),
-                remaining)
-            return (ReadResponse(
-                Status.INVALID,
-                Message.INVALID.value.format(remaining=remaining)),
+            self._delete()
+            app.logger.info("%s tries to open secret exceeded", secret_repr)
+            return (ReadResponse(Status.INVALID, Message.EXCEEDED),
                     HTTPStatus.UNAUTHORIZED)
 
-        db.session.delete(secret)
-        db.session.commit()
-        app.logger.info("%s was decrypted and deleted", str(secret))
+        # Only the request that deletes the secret may reveal it, so it can
+        # never be read twice.
+        if not self._delete():
+            return self._not_found()
+        app.logger.info("%s was decrypted and deleted", secret_repr)
         return ReadResponse(Status.SUCCESS, message), HTTPStatus.OK
+
+    @staticmethod
+    def _not_found() -> tuple[ReadResponse, HTTPStatus]:
+        return (ReadResponse(Status.EXPIRED, Message.NOT_FOUND),
+                HTTPStatus.NOT_FOUND)
+
+    @staticmethod
+    def _execute(statement: Executable) -> int:
+        """Execute and commit a statement, return the number of rows hit."""
+        result = cast("CursorResult[Any]", db.session.execute(statement))
+        db.session.commit()
+        return result.rowcount
+
+    def _use_attempt(self) -> bool:
+        statement = update(model.Secret).where(
+            model.Secret.has_external_id(self.external_id),
+            model.Secret.has_tries_left())
+        return self._execute(
+            statement.values(tries=model.Secret.tries_after_attempt())) > 0
+
+    def _delete(self) -> bool:
+        statement = delete(model.Secret).where(
+            model.Secret.has_external_id(self.external_id))
+        return self._execute(statement) > 0
 
 
 class WriteHandler(Handler):
