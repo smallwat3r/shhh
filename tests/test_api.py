@@ -101,12 +101,29 @@ def test_api_post_secret_too_long(app, post_payload):
                                            "20 characters.")
 
 
-def test_api_get_wrong_passphrase(app, secret):
-    with app.test_request_context(), app.test_client() as test_client:
-        response = test_client.get(
-            url_for("api.secret",
-                    external_id=secret.external_id,
-                    passphrase="wrong!"))
+@pytest.fixture(params=("POST", "GET"))
+def read(request, app):
+    """Read a secret through the API, with the current POST endpoint and the
+    deprecated GET one."""
+
+    def read_secret(external_id, passphrase):
+        with app.test_request_context(), app.test_client() as test_client:
+            if request.param == "GET":
+                return test_client.get(
+                    url_for("api.secret",
+                            external_id=external_id,
+                            passphrase=passphrase))
+            return test_client.post(url_for("api.read"),
+                                    json={
+                                        "external_id": external_id,
+                                        "passphrase": passphrase
+                                    })
+
+    return read_secret
+
+
+def test_api_read_wrong_passphrase(read, secret):
+    response = read(secret.external_id, "wrong!")
     assert response.status_code == HTTPStatus.UNAUTHORIZED
     data = response.get_json()
 
@@ -117,18 +134,14 @@ def test_api_get_wrong_passphrase(app, secret):
         remaining=secret.tries)
 
 
-def test_api_get_exceeded_tries(app, secret):
+def test_api_read_exceeded_tries(read, secret):
     # set only one try to remain on secret
     secret.tries = 1
     db.session.commit()
 
     external_id = secret.external_id
 
-    with app.test_request_context(), app.test_client() as test_client:
-        response = test_client.get(
-            url_for("api.secret",
-                    external_id=secret.external_id,
-                    passphrase="wrong!"))
+    response = read(external_id, "wrong!")
     assert response.status_code == HTTPStatus.UNAUTHORIZED
     data = response.get_json()
     assert data["response"]["status"] == Status.INVALID
@@ -141,23 +154,17 @@ def test_api_get_exceeded_tries(app, secret):
     assert secret is None
 
 
-def test_api_message_expired(app):
-    with app.test_request_context(), app.test_client() as test_client:
-        response = test_client.get(
-            url_for("api.secret", external_id="123456", passphrase="Hello123"))
+def test_api_message_expired(read):
+    response = read("123456", "Hello123")
     assert response.status_code == HTTPStatus.NOT_FOUND
     data = response.get_json()
     assert data["response"]["status"] == Status.EXPIRED
     assert data["response"]["msg"] == Message.NOT_FOUND
 
 
-def test_api_read_secret(app, secret, post_payload):
+def test_api_read_secret(read, secret, post_payload):
     external_id = secret.external_id
-    with app.test_request_context(), app.test_client() as test_client:
-        response = test_client.get(
-            url_for("api.secret",
-                    external_id=external_id,
-                    passphrase=post_payload["passphrase"]))
+    response = read(external_id, post_payload["passphrase"])
     assert response.status_code == HTTPStatus.OK
     data = response.get_json()
     assert data["response"]["status"] == Status.SUCCESS
@@ -170,12 +177,28 @@ def test_api_read_secret(app, secret, post_payload):
     assert secret is None
 
 
-def _read(app, external_id, passphrase):
+@pytest.mark.parametrize("field", ("external_id", "passphrase"))
+def test_api_read_missing_required_field(app, field):
+    payload = {"external_id": "123456", "passphrase": "Hello123"}
+    payload.pop(field)
     with app.test_request_context(), app.test_client() as test_client:
-        return test_client.get(
-            url_for("api.secret",
-                    external_id=external_id,
-                    passphrase=passphrase))
+        response = test_client.post(url_for("api.read"), json=payload)
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    data = response.get_json()
+    assert data["response"]["status"] == Status.ERROR
+    assert data["response"]["details"] == "Missing data for required field."
+
+
+def test_api_read_ignores_form_data(app, secret, post_payload):
+    # a cross-site form can't send JSON, it must not be able to read secrets
+    with app.test_request_context(), app.test_client() as test_client:
+        response = test_client.post(
+            url_for("api.read"),
+            data={
+                "external_id": secret.external_id,
+                "passphrase": post_payload["passphrase"]
+            })
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
 
 
 def _run_during_decrypt(app, monkeypatch, *calls):
@@ -194,16 +217,16 @@ def _run_during_decrypt(app, monkeypatch, *calls):
 
 
 def test_api_concurrent_wrong_passphrases_use_all_tries(
-        app, secret, monkeypatch):
+        app, read, secret, monkeypatch):
     secret.tries = 3
     db.session.commit()
     external_id = secret.external_id
 
     def guess():
-        _read(app, external_id, "Wrong123")
+        read(external_id, "Wrong123")
 
     _run_during_decrypt(app, monkeypatch, guess, guess)
-    _read(app, external_id, "Wrong123")
+    guess()
 
     # three attempts were made, the secret should have been deleted
     assert db.session.query(model.Secret).filter(
@@ -211,28 +234,29 @@ def test_api_concurrent_wrong_passphrases_use_all_tries(
 
 
 def test_api_concurrent_reads_reveal_secret_once(app,
+                                                 read,
                                                  secret,
                                                  post_payload,
                                                  monkeypatch):
     external_id, passphrase = secret.external_id, post_payload["passphrase"]
     responses = []
 
-    def read():
-        responses.append(_read(app, external_id, passphrase))
+    def read_secret():
+        responses.append(read(external_id, passphrase))
 
-    _run_during_decrypt(app, monkeypatch, read)
-    read()
+    _run_during_decrypt(app, monkeypatch, read_secret)
+    read_secret()
 
     assert sorted(r.status_code
                   for r in responses) == [HTTPStatus.OK, HTTPStatus.NOT_FOUND]
 
 
-def test_api_read_expired_secret(app, secret, post_payload):
+def test_api_read_expired_secret(read, secret, post_payload):
     # the secret expired, but the scheduler has not deleted it yet
     secret.date_expires = datetime.now(timezone.utc) - timedelta(minutes=1)
     db.session.commit()
 
-    response = _read(app, secret.external_id, post_payload["passphrase"])
+    response = read(secret.external_id, post_payload["passphrase"])
     assert response.status_code == HTTPStatus.NOT_FOUND
     data = response.get_json()
     assert data["response"]["status"] == Status.EXPIRED

@@ -31,6 +31,8 @@ class Api(MethodView):
 
     @query(ReadRequest())
     def get(self, *args, **kwargs) -> Response:
+        """Deprecated, as the passphrase ends up in URLs and logs, kept for
+        existing clients. Use POST /api/secret/read instead."""
         return ReadHandler(*args, **kwargs).make_response()
 
     @body(WriteRequest())
@@ -38,5 +40,13 @@ class Api(MethodView):
         return WriteHandler(*args, **kwargs).make_response()
 
 
+class ReadApi(MethodView):
+
+    @body(ReadRequest())
+    def post(self, *args, **kwargs) -> Response:
+        return ReadHandler(*args, **kwargs).make_response()
+
+
 api = Blueprint("api", __name__, url_prefix="/api")
 api.add_url_rule("/secret", view_func=Api.as_view("secret"))
+api.add_url_rule("/secret/read", view_func=ReadApi.as_view("read"))
