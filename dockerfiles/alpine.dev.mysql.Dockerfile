@@ -23,9 +23,10 @@ RUN pip install --no-cache-dir --upgrade pip setuptools wheel \
 COPY wsgi.py .
 COPY shhh ./shhh
 
-COPY package.json .
+COPY package.json yarn.lock ./
 RUN mkdir -p /opt/shhh/shhh/static/vendor \
- && yarn install --modules-folder=/opt/shhh/shhh/static/vendor
+ && yarn install --frozen-lockfile --ignore-scripts \
+      --modules-folder=/opt/shhh/shhh/static/vendor
 
 EXPOSE 8081
 

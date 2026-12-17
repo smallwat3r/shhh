@@ -16,9 +16,10 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip setuptools wheel \
  && pip install --no-cache-dir -r requirements.txt
 
-COPY package.json .
+COPY package.json yarn.lock ./
 RUN mkdir -p /opt/shhh/shhh/static/vendor \
- && yarn install --modules-folder=/opt/shhh/shhh/static/vendor
+ && yarn install --frozen-lockfile --ignore-scripts \
+      --modules-folder=/opt/shhh/shhh/static/vendor
 
 # Stage 2: Runtime
 FROM python:3.12-alpine3.21
