@@ -76,6 +76,7 @@ def _register_before_request_handlers(app: Flask) -> None:
 def _register_after_request_handlers(app: Flask) -> None:
     app.after_request(_optimize_response)
     app.after_request(_add_csp)
+    app.after_request(_disable_caching)
 
 
 def _register_error_handlers(app: Flask) -> None:
@@ -150,6 +151,13 @@ def _optimize_response(response: Response) -> Response:
     response.set_data(gzip_buffer.getvalue())
     response.headers.remove("Content-Length")
     response.headers.add("Content-Encoding", "gzip")
+    return response
+
+
+def _disable_caching(response: Response) -> Response:
+    """Keep secrets and their links out of browser and proxy caches."""
+    if request.endpoint != "static":
+        response.headers.set("Cache-Control", "no-store")
     return response
 
 
