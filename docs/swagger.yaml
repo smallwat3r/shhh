@@ -1,7 +1,7 @@
 swagger: "2.0"
 info:
   description: Share sensitive info without leaving a trace in your chat logs or email accounts.
-  version: 1.0.0
+  version: 1.1.0
   title: Shhh API documentation
 
 externalDocs:
