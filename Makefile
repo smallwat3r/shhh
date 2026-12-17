@@ -50,6 +50,15 @@ deps:  ## Install Python requirements in virtual environment
 	$(PYTHON) -m pip install --upgrade pip
 	$(PYTHON) -m pip install --no-cache-dir -r requirements.txt -r requirements.dev.txt
 
+PIP_COMPILE = $(PYTHON) -m piptools compile --quiet --allow-unsafe \
+	--generate-hashes --strip-extras
+
+.PHONY: lock
+lock:  ## Lock Python requirements from the .in files, with hashes
+	$(PIP_COMPILE) --output-file=requirements.txt requirements.in
+	$(PIP_COMPILE) --output-file=requirements.mysql.txt requirements.mysql.in
+	$(PIP_COMPILE) --output-file=requirements.dev.txt requirements.dev.in
+
 .PHONY: checks
 checks: tests ruff mypy bandit  ## Run all checks (unit tests, ruff, mypy, bandit)
 

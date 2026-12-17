@@ -6,8 +6,7 @@ FROM python:3.12-alpine3.21
 
 RUN apk add --no-cache \
       gcc g++ musl-dev libffi-dev openssl-dev postgresql-dev \
-      nodejs yarn && \
-    python -m pip install --upgrade pip
+      nodejs yarn
 
 ENV TZ=UTC
 
@@ -17,8 +16,7 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade pip setuptools wheel \
- && pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 
 COPY wsgi.py .
 COPY shhh ./shhh

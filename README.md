@@ -161,6 +161,11 @@ make help
   make yarn    # install the frontend deps using Yarn
   ```
 
+* Lock Python requirements, after editing a `requirements*.in` file
+  ```sh
+  make lock    # pin requirements*.txt with hashes, using pip-tools
+  ```
+
 ## Environment variables
 
 Bellow is the list of environment variables used by Shhh.
