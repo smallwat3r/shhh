@@ -51,8 +51,9 @@ class WriteRequest(Schema):
                        validate=validate.OneOf(READ_TRIES_VALUES))
 
     @pre_load
-    def secret_sanitise_newline(self, data: dict, **kwargs) -> dict:
-        if isinstance(data.get("secret"), str):
+    def secret_sanitise_newline(self, data: object, **kwargs) -> object:
+        # the body is not validated yet, it may not be a JSON object
+        if isinstance(data, dict) and isinstance(data.get("secret"), str):
             data["secret"] = "\n".join(data["secret"].splitlines())
         return data
 
